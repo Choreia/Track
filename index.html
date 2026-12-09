@@ -1102,6 +1102,39 @@ function openTaskModal(t){
   document.getElementById('task-milestone').value=t?t.milestone:'';document.getElementById('task-tags').value=t?t.tags:'';
   document.getElementById('task-edit-id').value=t?t.id:'';document.getElementById('task-delete-btn').style.display=t?'':'none';
   document.getElementById('task-modal').classList.add('open');
+  // 新しいタスクは、作った本人を担当に入れておく（メンバーにいなければ自動で登録する）
+  if(!t){
+    var me=findSelfMember();
+    if(me){document.getElementById('task-assignee').value=me.name}
+    else{ensureSelfMember().then(function(m){
+      var sel=document.getElementById('task-assignee');
+      if(m&&!document.getElementById('task-edit-id').value&&!sel.value)sel.value=m.name;
+    })}
+  }
+}
+// ログイン中の人をメンバー一覧から探す（メールで照合）
+function findSelfMember(){
+  if(!currentUser||!currentUser.email)return null;
+  var em=currentUser.email.toLowerCase();
+  return members.find(function(m){return(m.email||'').toLowerCase()===em})||null;
+}
+// ログイン中の人がメンバーにいなければ追加する（担当の選択肢に自分を出すため）
+var _selfMemberAdding=null;
+function ensureSelfMember(){
+  var me=findSelfMember();if(me)return Promise.resolve(me);
+  if(!currentUser||!currentUser.email)return Promise.resolve(null);
+  if(_selfMemberAdding)return _selfMemberAdding;
+  var obj={id:genId('U'),name:currentUser.name||currentUser.email,email:currentUser.email,roles:'',customRoles:'',capacity:'',memo:'タスク作成時に自動登録',createdAt:now(),updatedAt:now()};
+  _selfMemberAdding=appendRow('メンバー',obj,MEMBER_FIELDS).then(function(){
+    members.push(obj);
+    // 選択中の絞り込みを保ったまま選択肢を作り直す
+    var keep={};['task-milestone-filter','task-assignee-filter','wiki-category-filter','task-milestone','task-assignee'].forEach(function(k){var e=document.getElementById(k);if(e)keep[k]=e.value});
+    populateFilters();
+    Object.keys(keep).forEach(function(k){var e=document.getElementById(k);if(e)e.value=keep[k]});
+    if(currentTab==='members')renderMembers();
+    return obj;
+  }).catch(function(e){console.error('self member add failed',e);return null}).then(function(r){_selfMemberAdding=null;return r});
+  return _selfMemberAdding;
 }
 function openTaskById(id){var t=tasks.find(function(x){return x.id===id});if(t)openTaskModal(t)}
 async function saveTask(){
