@@ -1742,14 +1742,35 @@ function editProjectName(){
   }
 }
 
+// 開いているプロジェクト自身の設定ファイルを探す。
+// 以前は同名の設定ファイルの先頭（res.files[0]）に上書きしていたため、
+// プロジェクト名の変更・資料タブ・設定の保存のたびに「別のプロジェクトの設定」が
+// 今のプロジェクトのスプレッドシートIDで上書きされ、複数のプロジェクトが同じタスクを
+// 表示する（タスクが別のプロジェクトに移ったように見える）不具合になっていた。
+async function findOwnConfigFile(){
+  var sid=orgConfig&&orgConfig.spreadsheetId;if(!sid)return null;
+  if(orgConfig._fileId){
+    try{var c=await apiFetch('https://www.googleapis.com/drive/v3/files/'+orgConfig._fileId+'?alt=media&supportsAllDrives=true');if(c&&c.spreadsheetId===sid)return {id:orgConfig._fileId,cfg:c};}catch(e){}
+  }
+  var res=await apiFetch("https://www.googleapis.com/drive/v3/files?q=name%3D'"+CONFIG_FILE_NAME+"'+and+trashed%3Dfalse&fields=files(id)&supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives&pageSize=100");
+  var files=res.files||[];
+  for(var i=0;i<files.length;i++){
+    try{var cfg=await apiFetch('https://www.googleapis.com/drive/v3/files/'+files[i].id+'?alt=media&supportsAllDrives=true');if(cfg&&cfg.spreadsheetId===sid)return {id:files[i].id,cfg:cfg};}catch(e){}
+  }
+  return null;
+}
+
 async function saveConfigToDrive(){
   if(!orgConfig)return;
   try{
-    var res=await apiFetch("https://www.googleapis.com/drive/v3/files?q=name%3D'"+CONFIG_FILE_NAME+"'+and+trashed%3Dfalse&fields=files(id)&supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives");
-    if(res.files&&res.files.length>0){
-      await fetch('https://www.googleapis.com/upload/drive/v3/files/'+res.files[0].id+'?uploadType=media'+(orgConfig.driveId?'&supportsAllDrives=true':''),{method:'PATCH',headers:{'Authorization':'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify(orgConfig)});
-    }
-  }catch(e){console.error('Config save failed',e)}
+    var own=await findOwnConfigFile();
+    if(!own){console.warn('Config file for this project not found; not saving');showToast('このプロジェクトの設定ファイルが見つからないため、設定は保存されませんでした');return;}
+    orgConfig._fileId=own.id;
+    // 直リンク（?s=）で開いたときは orgConfig にスプレッドシートIDしかないので、既存の内容に重ねて消さないようにする
+    var merged=Object.assign({},own.cfg,orgConfig);delete merged._fileId;delete merged._modifiedTime;
+    var up=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+own.id+'?uploadType=media&supportsAllDrives=true',{method:'PATCH',headers:{'Authorization':'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify(merged)});
+    if(!up.ok)throw new Error('HTTP '+up.status);
+  }catch(e){console.error('Config save failed',e);showToast('設定の保存に失敗しました')}
 }
 
 /* ═══ Settings ═══ */
