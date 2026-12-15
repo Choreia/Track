@@ -644,6 +644,9 @@ function copyWikiShareUrl(){if(currentWikiId)navigator.clipboard.writeText(build
 function applyQueryState(){
   var q=getQ();
   if(q.tab&&['dashboard','tasks','schedule','milestones','wiki','materials','members','timeline','ai'].indexOf(q.tab)>=0)switchTab(q.tab,true);
+  // URLにタブの指定がないとき（一覧からプロジェクトを開いたときなど）も描き直す。
+  // 描き直さないと、前に開いていたプロジェクトのタブの中身がそのまま表示される
+  else switchTab('dashboard',true);
   if(q.v)setTaskView(q.v,true);
   if(q.m){var sel=document.getElementById('task-milestone-filter');if(sel)sel.value=q.m}
   if(q.q){var si=document.getElementById(currentTab==='wiki'?'wiki-search':'task-search');if(si)si.value=q.q}
